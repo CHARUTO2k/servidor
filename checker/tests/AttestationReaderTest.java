@@ -8,6 +8,9 @@ public class AttestationReaderTest {
  check(AttestationReader.one(new byte[]{48,3,2,1,1}).children().length==1);
  rejects(new byte[]{4,5,1}); rejects(new byte[]{4,(byte)128,0,0}); rejects(new byte[]{4,0,0}); rejects(new byte[]{(byte)0xbf});
  check(AttestationReader.level(1).equals("TEE"));check(AttestationReader.level(2).equals("StrongBox"));
+ check(AttestationReader.patch(202611,false).equals("2026-11"));
+ check(AttestationReader.patch(20261105,true).equals("2026-11-05"));
+ check(AttestationReader.patch(202613,false).startsWith("Formato"));
  System.out.println("DER regression checks passed");
  }
 }
