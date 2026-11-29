@@ -49,12 +49,16 @@ public class MainActivity extends Activity {
  boolean officialBusy=false;
  private static final String DEFAULT_CLOUD_PROJECT_NUMBER = "557751074784";
  String officialState="Não consultado. Requer projeto Google Cloud com API habilitada e servidor de validação.";
- void officialRequest(){if(officialBusy)return;LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);android.widget.EditText projectInput=new android.widget.EditText(this),urlInput=new android.widget.EditText(this),secretInput=new android.widget.EditText(this);projectInput.setHint("Número do projeto Cloud");projectInput.setInputType(2);projectInput.setText(getPreferences(0).getString("cloud_project", DEFAULT_CLOUD_PROJECT_NUMBER));urlInput.setHint("URL HTTPS do servidor /verify");urlInput.setInputType(17);urlInput.setText(getPreferences(0).getString("integrity_endpoint",""));secretInput.setHint("Token de acesso do servidor");secretInput.setInputType(129);fields.addView(projectInput);fields.addView(urlInput);fields.addView(secretInput);new android.app.AlertDialog.Builder(this).setTitle("Consulta oficial").setMessage("Envia o token de integridade ao servidor HTTPS informado. Use somente seu servidor confiável. A credencial de acesso não será salva.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Consultar",(d,w)->{long project;final java.net.URL endpoint;final String secret=secretInput.getText().toString().trim();
+ void officialRequest(){if(officialBusy)return;LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);android.widget.EditText projectInput=new android.widget.EditText(this),urlInput=new android.widget.EditText(this),secretInput=new android.widget.EditText(this);projectInput.setHint("Número do projeto Cloud");projectInput.setInputType(2);projectInput.setText(getPreferences(0).getString("cloud_project", DEFAULT_CLOUD_PROJECT_NUMBER));urlInput.setHint("URL HTTPS do servidor /verify");urlInput.setInputType(17);urlInput.setText(getPreferences(0).getString("integrity_endpoint",""));secretInput.setHint("Token de acesso do servidor");secretInput.setInputType(129);fields.addView(projectInput);fields.addView(urlInput);fields.addView(secretInput);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Consulta oficial").setMessage("Envia o token de integridade ao servidor HTTPS informado. Use somente seu servidor confiável. A credencial de acesso não será salva.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Consultar",null).create();
+ dialog.show();
+ dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+ long project;final java.net.URL endpoint;final String secret=secretInput.getText().toString().trim();
  try {
      project=Long.parseLong(projectInput.getText().toString().trim());
      if(project<=0)throw new NumberFormatException();
  } catch(NumberFormatException e) {
-     Toast.makeText(this,"Confira o número do projeto Cloud.",Toast.LENGTH_LONG).show();
+     projectInput.setError("Confira o número do projeto Cloud.");
+     projectInput.requestFocus();
      return;
  }
  try {
@@ -62,20 +66,30 @@ public class MainActivity extends Activity {
      if(!"https".equalsIgnoreCase(address.getScheme())||address.getHost()==null
              ||address.getRawUserInfo()!=null||address.getRawQuery()!=null||address.getRawFragment()!=null
              ||address.getPort()>65535)throw new IllegalArgumentException();
+     String host=address.getHost().toLowerCase(java.util.Locale.ROOT);
+     String path=address.getRawPath();
+     if(host.endsWith(".trycloudflare.com")&&(path.isEmpty()||"/".equals(path))){
+         address=address.resolve("/verify");
+     }
      endpoint=address.toURL();
  } catch(java.net.URISyntaxException|java.net.MalformedURLException|IllegalArgumentException e) {
-     Toast.makeText(this,"Cole a URL HTTPS completa do servidor, sem reticências.",Toast.LENGTH_LONG).show();
+     urlInput.setError("Cole a URL HTTPS completa do servidor, sem reticências.");
+     urlInput.requestFocus();
      return;
  }
  if(!secret.matches("[!-~]{16,}")){
-     Toast.makeText(this,"Cole o token inteiro, em uma única linha e sem espaços.",Toast.LENGTH_LONG).show();
+     secretInput.setError("Cole o token inteiro, em uma única linha e sem espaços.");
+     secretInput.requestFocus();
      return;
  }
- if(officialBusy)return;getPreferences(0).edit().putString("cloud_project",Long.toString(project)).putString("integrity_endpoint",endpoint.toString()).apply();officialBusy=true;officialState="Preparando solicitação oficial...";refresh();try{com.google.android.play.core.integrity.StandardIntegrityManager manager=com.google.android.play.core.integrity.IntegrityManagerFactory.createStandard(getApplicationContext());manager.prepareIntegrityToken(com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(project).build()).addOnSuccessListener(provider->{byte[] random=new byte[32];new java.security.SecureRandom().nextBytes(random);String hash=android.util.Base64.encodeToString(random,11);provider.request(com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest.builder().setRequestHash(hash).build()).addOnSuccessListener(token->verifyRemote(endpoint,secret,token.token(),hash)).addOnFailureListener(e->officialFailure(e));}).addOnFailureListener(e->officialFailure(e));}catch(Exception e){officialFailure(e);}}).show();}
+ if(officialBusy)return;
+ dialog.dismiss();
+ getPreferences(0).edit().putString("cloud_project",Long.toString(project)).putString("integrity_endpoint",endpoint.toString()).apply();officialBusy=true;officialState="Preparando solicitação oficial...";refresh();try{com.google.android.play.core.integrity.StandardIntegrityManager manager=com.google.android.play.core.integrity.IntegrityManagerFactory.createStandard(getApplicationContext());manager.prepareIntegrityToken(com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(project).build()).addOnSuccessListener(provider->{byte[] random=new byte[32];new java.security.SecureRandom().nextBytes(random);String hash=android.util.Base64.encodeToString(random,11);provider.request(com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest.builder().setRequestHash(hash).build()).addOnSuccessListener(token->verifyRemote(endpoint,secret,token.token(),hash)).addOnFailureListener(e->officialFailure(e));}).addOnFailureListener(e->officialFailure(e));}catch(Exception e){officialFailure(e);}});}
+
  void verifyRemote(java.net.URL endpoint,String secret,String token,String hash){officialState="Validando no servidor...";refresh();new Thread(()->{String result;int status=0;javax.net.ssl.HttpsURLConnection conn=null;try{conn=(javax.net.ssl.HttpsURLConnection)endpoint.openConnection();conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(15000);conn.setReadTimeout(30000);conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setRequestProperty("Content-Type","application/json");conn.setRequestProperty("Authorization","Bearer "+secret);byte[] body=new org.json.JSONObject().put("token",token).put("requestHash",hash).toString().getBytes("UTF-8");try(java.io.OutputStream out=conn.getOutputStream()){out.write(body);}status=conn.getResponseCode();if(status!=200)throw new java.io.IOException("Resposta HTTP inesperada");java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();try(java.io.InputStream in=conn.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>65536)throw new java.io.IOException("Limite");out.write(b,0,n);}}org.json.JSONObject response=new org.json.JSONObject(out.toString("UTF-8"));org.json.JSONArray labels=response.getJSONArray("deviceRecognitionVerdict");StringBuilder s=new StringBuilder("Resposta do servidor configurado (confiança depende do servidor).");for(String level:new String[]{"BASIC","DEVICE","STRONG"}){boolean found=false;for(int i=0;i<labels.length();i++)if(("MEETS_"+level+"_INTEGRITY").equals(labels.getString(i)))found=true;s.append("\n").append(level).append(": ").append(found?"Retornado":"Não retornado");}s.append("\nReconhecimento do app: ").append(response.getString("appRecognitionVerdict")).append("\nData Google (ms): ").append(response.getLong("timestampMillis")).append("\nNão equivale à certificação Play Protect.");result=s.toString();}catch(Exception e){result="Validação indisponível: "+(status>0&&status!=200?"HTTP "+status:e.getClass().getSimpleName())+". Nenhum nível confirmado.";}finally{if(conn!=null)conn.disconnect();}final String display=result;runOnUiThread(()->{officialBusy=false;officialState=display;refresh();});}).start();}
 
  void officialFailure(Exception e){officialBusy=false;officialState="Solicitação falhou: "+e.getClass().getSimpleName()+(e instanceof com.google.android.play.core.integrity.StandardIntegrityException?" (código "+((com.google.android.play.core.integrity.StandardIntegrityException)e).getErrorCode()+")":"")+". Nenhum verdict confirmado.";refresh();}
- void refresh(){root.removeAllViews();report=new StringBuilder();TextView title=label("Universal Play Store Checker",26,white);title.setTypeface(null,Typeface.BOLD);root.addView(title);root.addView(label("VERSÃO 20.0 • PLAY INTEGRITY PRO",13,green));
+ void refresh(){root.removeAllViews();report=new StringBuilder();TextView title=label("Universal Play Store Checker",26,white);title.setTypeface(null,Typeface.BOLD);root.addView(title);root.addView(label("VERSÃO 20.1 • PLAY INTEGRITY PRO",13,green));
  LinearLayout nav=new LinearLayout(this);String[] tabs={"Tudo","Aparelho","Google","Ajuda","Histórico"};for(int j=0;j<tabs.length;j++){final int idx=j;Button n=new Button(this);n.setText(tabs[j]);n.setAllCaps(false);n.setTextSize(11);n.setTextColor(j==tab?0xffe0ccff:white);n.setBackgroundColor(j==tab?0xff59448b:0xff29203e);nav.addView(n,new LinearLayout.LayoutParams(0,dp(48),1));n.setOnClickListener(v->{tab=idx;refresh();scroll.scrollTo(0,0);});}root.addView(nav);
  section=0;
  dashboard();
