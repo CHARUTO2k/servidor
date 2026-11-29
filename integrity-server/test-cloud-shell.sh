@@ -45,5 +45,10 @@ PY
 checker_pid=$!
 trap 'kill "$checker_pid" 2>/dev/null || true' EXIT
 
+
+echo 'Aguardando a URL do Checker...'
 .venv/bin/cloudflared tunnel --protocol http2 --url http://127.0.0.1:8080 2>&1 |
-  sed -u -E 's#(https://[a-z0-9-]+\.trycloudflare\.com)([[:space:]])#\1/verify\2#'
+  sed -u -n -E '
+    s#^.*[[:space:]](https://[a-z0-9-]+\.trycloudflare\.com)([[:space:]].*)?$#\nURL PARA COLAR NO CHECKER\n\1/verify\n#p
+    / ERR /p
+  '
