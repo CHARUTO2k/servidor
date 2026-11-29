@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'org.universal.playchecker'; compileSdk 35; defaultConfig { applicationId 'org.universal.playchecker'; minSdk 23; targetSdk 35; versionCode 12; versionName '12.0' } }
+android { namespace 'org.universal.playchecker'; compileSdk 35; defaultConfig { applicationId 'org.universal.playchecker'; minSdk 23; targetSdk 35; versionCode 13; versionName '13.0' } }
