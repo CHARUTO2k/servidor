@@ -346,16 +346,24 @@ public class MainActivity extends Activity {
 
  @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
      super.onActivityResult(requestCode,resultCode,data);
-     if(requestCode!=PICK_ATTESTATION_XML||resultCode!=RESULT_OK||data==null)return;
-     android.net.Uri uri=data.getData();
-     if(uri==null||!"content".equals(uri.getScheme()))return;
+     if(requestCode!=PICK_ATTESTATION_XML||resultCode!=RESULT_OK)return;
+     android.net.Uri uri=data==null?null:data.getData();
+     if(uri==null||!"content".equals(uri.getScheme())){
+         Toast.makeText(this,"O seletor não entregou um arquivo disponível. Tente pela pasta Downloads.",Toast.LENGTH_LONG).show();
+         return;
+     }
      new Thread(()->{
          String summary;
          try(java.io.InputStream source=getContentResolver().openInputStream(uri)){
              if(source==null)throw new java.io.IOException();
              summary=describeAttestationXml(source);
-         } catch(Exception e) {
-             summary="Não foi possível ler um XML válido. O limite é de 256 KB.";
+         } catch(XmlSizeLimitException e) {
+             summary="O arquivo excede o limite de 256 KB.";
+         } catch(org.xmlpull.v1.XmlPullParserException e) {
+             summary="Não foi possível interpretar o XML. Confira se o arquivo está completo."
+                     +(e.getLineNumber()>0?" Linha: "+e.getLineNumber()+".":"");
+         } catch(java.io.IOException|SecurityException e) {
+             summary="O Android não conseguiu abrir ou ler o arquivo. Tente selecionar uma cópia local em Downloads.";
          }
          String message=summary;
          runOnUiThread(()->{
@@ -370,30 +378,36 @@ public class MainActivity extends Activity {
      }).start();
  }
 
- private static String describeAttestationXml(java.io.InputStream source) throws Exception {
+ private static final class XmlSizeLimitException extends java.io.IOException {}
+
+ private static String describeAttestationXml(java.io.InputStream source)
+         throws java.io.IOException,org.xmlpull.v1.XmlPullParserException {
      java.io.InputStream limited=new java.io.FilterInputStream(source){
          private int remaining=MAX_XML_BYTES;
          @Override public int read() throws java.io.IOException {
              int value=in.read();
-             if(value!=-1&&remaining--==0)throw new java.io.IOException();
+             if(value!=-1&&remaining--==0)throw new XmlSizeLimitException();
              return value;
          }
          @Override public int read(byte[] buffer,int offset,int length) throws java.io.IOException {
              int count=in.read(buffer,offset,Math.min(length,remaining+1));
-             if(count>remaining)throw new java.io.IOException();
+             if(count>remaining)throw new XmlSizeLimitException();
              if(count>0)remaining-=count;
              return count;
          }
      };
      org.xmlpull.v1.XmlPullParser parser=android.util.Xml.newPullParser();
-     parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_DOCDECL,false);
+     if(parser.getFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_DOCDECL)){
+         parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_DOCDECL,false);
+     }
      parser.setInput(limited,null);
      int keyboxes=0,certificates=0;
      boolean foundRoot=false,attestationRoot=false,privateKey=false;
      for(int event=parser.nextToken();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=parser.nextToken()){
-         if(event==org.xmlpull.v1.XmlPullParser.DOCDECL||parser.getDepth()>64){
-             throw new java.io.IOException();
+         if(event==org.xmlpull.v1.XmlPullParser.DOCDECL){
+             return "A leitura de XML com declaração DOCTYPE está desativada.";
          }
+         if(parser.getDepth()>64)return "O XML ultrapassa o limite de 64 níveis de elementos.";
          if(event!=org.xmlpull.v1.XmlPullParser.START_TAG)continue;
          String name=parser.getName();
          if(!foundRoot){
@@ -406,7 +420,7 @@ public class MainActivity extends Activity {
              case "PrivateKey": privateKey=true; break;
          }
      }
-     if(!foundRoot)throw new java.io.IOException();
+     if(!foundRoot)return "O arquivo não contém um elemento XML.";
      if(!attestationRoot)return "XML válido. A raiz esperada para um keybox é AndroidAttestation.";
      return "Formato: AndroidAttestation"
              +"\nEntradas Keybox: "+keyboxes
