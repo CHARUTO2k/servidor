@@ -49,12 +49,40 @@ public class MainActivity extends Activity {
  String securitySummary(){String k=getPreferences(0).getString("keyprobe","Não executado"),a=getPreferences(0).getString("attestation","Não executado");return "Keystore: "+(probing?"Em execução":k.contains("Assinatura local: validada")?"Assinatura validada localmente":k)+"\nAtestação: "+(attesting?"Em execução":a.equals("Não executado")?a:a.contains("Desafio local: Coincide")?"Desafio coincide localmente":"Consulte o relatório detalhado")+"\nConfiança externa e Play Integrity: não verificados.";}
  String patchComparison(){String a=getPreferences(0).getString("attestation","");if(attesting)return "Teste em execução.";if(!a.contains("Desafio local: Coincide"))return "Execute uma atestação com desafio coincidente antes de comparar.";java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?m)^Patch Android \\(atestado localmente\\): ([0-9]{4}-[0-9]{2})$").matcher(a);String declared=Build.VERSION.SECURITY_PATCH;if(!m.find()||declared==null||!declared.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))return "Datas comparáveis indisponíveis.";String att=m.group(1);int delta=(Integer.parseInt(declared.substring(0,4))-Integer.parseInt(att.substring(0,4)))*12+Integer.parseInt(declared.substring(5,7))-Integer.parseInt(att.substring(5,7));return "Android declarado: "+declared+"\nAtestação local: "+att+"\n"+(delta==0?"Mesmo mês de referência.":"Divergência: "+Math.abs(delta)+" meses; patch declarado "+(delta>0?"mais recente.":"mais antigo."))+"\nCompare com o firmware oficial e consulte o mantenedor da ROM. Evidência local, não autenticada externamente; não determina certificação.";}
  void statusRow(String title,String value,int color){LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));TextView name=label(title,14,white);row.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView status=label(value,14,color);status.setTypeface(null,Typeface.BOLD);row.addView(status);root.addView(row);report.append(title).append(": ").append(value).append("\n");}
- String romAdvice(){String a=getPreferences(0).getString("attestation","");StringBuilder s=new StringBuilder();String device=Build.DEVICE;String model=Build.MODEL;boolean pixel9a="tegu".equals(device);boolean pixel9pro="caiman".equals(device);s.append("Perfil declarado: ").append(pixel9a?"Pixel 9a (tegu)":pixel9pro?"Pixel 9 Pro (caiman)":"Genérico").append("\n");if(pixel9a||pixel9pro)s.append("Confirme o modelo físico e o codinome antes de instalar qualquer firmware. Nunca bloqueie o bootloader com uma ROM incompatível.\n");if(model.equalsIgnoreCase("Pixel 9a")&&!pixel9a||model.equalsIgnoreCase("Pixel 9 Pro")&&!pixel9pro)s.append("Alerta: modelo e codinome declarados divergem.\n");if(attesting)return s.append("Atestação em execução.").toString();if(a.contains("Verified Boot declarado: Unverified")||a.contains("Verified Boot declarado: Failed"))s.append("Inicialização não verificada na evidência local: consulte o mantenedor da ROM.\n");if(a.contains("Certificados listados:"))s.append("Certificado listado: atualize a lista e repita o teste.\n");if(patchComparison().contains("Divergência:"))s.append("Patches divergentes: compare com a versão oficial do firmware.\n");if(!a.contains("Desafio local: Coincide"))s.append("Execute o diagnóstico de segurança para obter evidências locais.\n");return s.append("Certificação e compatibilidade com bancos e jogos exigem verificações independentes. Nenhuma alteração no sistema é realizada.").toString();}
+ String romAdvice() {
+     String attestation=getPreferences(0).getString("attestation","");
+     StringBuilder result=new StringBuilder();
+     if(!active("com.android.vending")||!active("com.google.android.gms")){
+         result.append("A consulta Play Integrity requer a Play Store e os Serviços do Google Play ativos. Os testes locais continuam disponíveis.\n");
+     }
+     if(attesting)return result.append("Atestação em execução.").toString();
+     if(attestation.contains("Verified Boot declarado: Unverified")
+             ||attestation.contains("Verified Boot declarado: Failed")){
+         result.append("A evidência local aponta falha ou ausência de verificação da inicialização.\n");
+     }
+     if(attestation.contains("Certificados listados:")){
+         result.append("A cadeia contém um certificado listado. Atualize a lista e repita o teste.\n");
+     }
+     if(patchComparison().contains("Divergência:")){
+         result.append("O patch declarado difere do patch extraído da atestação local.\n");
+     }
+     if(!attestation.contains("Desafio local: Coincide")){
+         result.append("Execute o diagnóstico de segurança para obter evidências locais.\n");
+     }
+     return result.append("Confira a certificação Play Protect na Play Store. Bancos e jogos aplicam suas próprias verificações.").toString();
+ }
  void dashboard(){if(tab!=0)return;String a=getPreferences(0).getString("attestation",""),k=getPreferences(0).getString("keyprobe","");card("Painel de segurança","Resultados locais • sem pontuação artificial de integridade",white);statusRow("Keystore",probing?"Executando":k.contains("Assinatura local: validada")?"Validado":"Não confirmado",!probing&&k.contains("Assinatura local: validada")?green:amber);statusRow("Cadeia PKIX",attesting?"Executando":a.contains("PKIX local: cadeia validada")?"Validada localmente":a.contains("PKIX local: não validado")?"Não validada":"Pendente",!attesting&&a.contains("PKIX local: cadeia validada")?green:amber);statusRow("Revogação (cópia)",attesting?"Executando":a.contains("Certificados listados:")?"Alerta":a.contains("Nenhum certificado da cadeia consta")?"Sem ocorrência":"Pendente",!attesting&&a.contains("Certificados listados:")?red:amber);statusRow("Verified Boot declarado",attesting?"Executando":a.contains("Verified Boot declarado: Unverified")?"Unverified":a.contains("Verified Boot declarado: Verified")?"Verified":a.contains("Verified Boot declarado: Failed")?"Failed":a.contains("Verified Boot declarado: SelfSigned")?"SelfSigned":"Pendente",amber);statusRow("Play Integrity oficial",officialBusy?"Executando":officialState.startsWith("Resposta do servidor")?"Resposta recebida":"Não confirmado",amber);card("Atualização da lista oficial",updatingStatus?"Baixando lista pública...":getPreferences(0).getString("status_update_result","Atualização opcional via HTTPS. Resultados anteriores mantêm a data da consulta."),white);button("Atualizar lista de revogação",()->updateStatus());button("Executar todos os testes locais",()->{securityProbe();attest();refresh();});}
  boolean officialBusy=false;
  private static final String DEFAULT_CLOUD_PROJECT_NUMBER = "557751074784";
  String officialState="Não consultado. Requer projeto Google Cloud com API habilitada e servidor de validação.";
- void officialRequest(){if(officialBusy)return;LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);android.widget.EditText projectInput=new android.widget.EditText(this),urlInput=new android.widget.EditText(this),secretInput=new android.widget.EditText(this);projectInput.setHint("Número do projeto Cloud");projectInput.setInputType(2);projectInput.setText(getPreferences(0).getString("cloud_project", DEFAULT_CLOUD_PROJECT_NUMBER));urlInput.setHint("URL HTTPS do servidor /verify");urlInput.setInputType(17);urlInput.setText(getPreferences(0).getString("integrity_endpoint",""));secretInput.setHint("Token de acesso do servidor");secretInput.setInputType(129);fields.addView(projectInput);fields.addView(urlInput);fields.addView(secretInput);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Consulta oficial").setMessage("Envia o token de integridade ao servidor HTTPS informado. Use somente seu servidor confiável. A credencial de acesso não será salva.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Consultar",null).create();
+ void officialRequest(){
+     if(officialBusy)return;
+     if(!active("com.android.vending")||!active("com.google.android.gms")){
+         officialState="Consulta indisponível. Confira se a Play Store e os Serviços do Google Play estão ativos.";
+         refresh();
+         return;
+     }
+     LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);android.widget.EditText projectInput=new android.widget.EditText(this),urlInput=new android.widget.EditText(this),secretInput=new android.widget.EditText(this);projectInput.setHint("Número do projeto Cloud");projectInput.setInputType(2);projectInput.setText(getPreferences(0).getString("cloud_project", DEFAULT_CLOUD_PROJECT_NUMBER));urlInput.setHint("URL HTTPS do servidor /verify");urlInput.setInputType(17);urlInput.setText(getPreferences(0).getString("integrity_endpoint",""));secretInput.setHint("Token de acesso do servidor");secretInput.setInputType(129);fields.addView(projectInput);fields.addView(urlInput);fields.addView(secretInput);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Consulta oficial").setMessage("Envia o token de integridade ao servidor HTTPS informado. Use somente seu servidor confiável. A credencial de acesso não será salva.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Consultar",null).create();
  dialog.show();
  dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
  long project;final java.net.URL endpoint;final String secret=secretInput.getText().toString().trim();
@@ -108,9 +136,6 @@ public class MainActivity extends Activity {
  if(tab==0)button("Executar diagnóstico de segurança",()->{securityProbe();attest();refresh();});
  section=1;
  card("Identificação do aparelho","Modelo: "+Build.MODEL+"\nFabricante: "+Build.MANUFACTURER+"\nCodinome: "+Build.DEVICE+"\nProduto: "+Build.PRODUCT+"\nAndroid: "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\nBuild: "+Build.DISPLAY+"\nPatch de segurança: "+Build.VERSION.SECURITY_PATCH,white);
- String m=Build.MODEL.toLowerCase(Locale.ROOT),d=Build.DEVICE.toLowerCase(Locale.ROOT),b=Build.DISPLAY.toLowerCase(Locale.ROOT);
- boolean mismatch=(m.contains("sm-g781")&&(d.equals("dm1q")||b.contains("s911b")))||(m.contains("pixel 9a")&&!d.equals("tegu"))||(m.equals("pixel 9 pro")&&!d.equals("caiman"));
- card("Coerência das propriedades",mismatch?"Possível divergência entre modelo, codinome ou build. Pode ocorrer em ROMs modificadas. Não comprova fraude, root ou defeito.":"Nenhuma divergência nas regras conhecidas (Pixel 9a, Pixel 9 Pro e Galaxy S20 FE/S23). Não é validação universal.",mismatch?amber:white);
  card("Informações do sistema","Tipo de build: "+Build.TYPE+"\nTags: "+Build.TAGS+"\nEsses dados são declarados pelo Android e podem ser modificados. Root e bootloader: não verificados.",white);
  card("Recursos de segurança","Bloqueio de tela configurado: "+(((android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE)).isDeviceSecure()?"Sim":"Não")+"\nDepuração USB (configuração declarada): "+(android.provider.Settings.Global.getInt(getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1?"Ativada":"Desativada ou indisponível")+"\nRoot e bootloader: estado não confirmado. Estes sinais não substituem atestação.",white);
  card("Teste criptográfico Android Keystore",getPreferences(0).getString("keyprobe","Ainda não executado.")+"\nTeste local de geração, assinatura e verificação de chave temporária. Não comprova certificação, Verified Boot ou Play Integrity.",white);
@@ -122,7 +147,7 @@ public class MainActivity extends Activity {
  android.os.StatFs fs=new android.os.StatFs(getFilesDir().getAbsolutePath());
  PackageManager pm=getPackageManager();
  card("Recursos e armazenamento","Espaço livre interno: "+(fs.getAvailableBytes()/1073741824L)+" GB\nNFC: "+(pm.hasSystemFeature(PackageManager.FEATURE_NFC)?"Declarado":"Não declarado")+"\nVulkan: "+(pm.hasSystemFeature("android.hardware.vulkan.version")?"Declarado":"Não declarado")+"\nOpenGL ES: "+((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion(),white);
- card("Perfil de ROM","Identificação declarada: "+Build.DISPLAY+"\n"+(Build.DEVICE.equals("tegu")?"Perfil Pixel 9a: utilize apenas firmware e instruções destinados a tegu.":Build.DEVICE.equals("caiman")?"Perfil Pixel 9 Pro: utilize apenas firmware destinado a caiman.":"Perfil genérico.")+"\nA identificação não autentica a ROM instalada.",white);
+ card("Compilação do Android","Identificação declarada: "+Build.DISPLAY+"\nFingerprint declarado: "+Build.FINGERPRINT,white);
  section=2;
  service("Google Play Store","com.android.vending");service("Google Play Services","com.google.android.gms");
  card("Certificação Play Protect","Não verificada automaticamente. Abra a Play Store > Perfil > Configurações > Sobre > Certificação do Play Protect.",amber);
@@ -137,7 +162,7 @@ public class MainActivity extends Activity {
  card("Níveis de integridade • registro manual",integrityReport(),amber);
  if(tab==0||tab==2){button("Registrar BASIC / DEVICE / STRONG",()->recordIntegrity());button("Limpar registro de integridade",()->{getPreferences(0).edit().remove("integrity").remove("integrity_date").apply();refresh();});}
  section=3;
- card("Diagnóstico direcionado à ROM",romAdvice(),amber);
+ card("Diagnóstico da ROM instalada",romAdvice(),amber);
  card("Recomendações personalizadas",advice(),white);
  card("Central de compatibilidade • jogos e bancos",compatibilityReport(),white);
  card("Central de soluções","1. Confirme a certificação nas configurações da Play Store.\n2. Atualize os serviços Google por canais oficiais.\n3. Se houver divergência de modelo, consulte o mantenedor da ROM.\n4. Para requisitos de bancos e jogos, consulte o suporte do aplicativo.\nNão instale XMLs de certificação nem bloqueie o bootloader com uma ROM incompatível.",white);
