@@ -163,6 +163,7 @@ public class MainActivity extends Activity {
  if(tab==0||tab==2){button("Registrar BASIC / DEVICE / STRONG",()->recordIntegrity());button("Limpar registro de integridade",()->{getPreferences(0).edit().remove("integrity").remove("integrity_date").apply();refresh();});}
  section=3;
  card("Diagnóstico da ROM instalada",romAdvice(),amber);
+ if(tab==0||tab==2)button("Ler estrutura de XML",()->pickAttestationXml());
  card("Recomendações personalizadas",advice(),white);
  card("Central de compatibilidade • jogos e bancos",compatibilityReport(),white);
  card("Central de soluções","1. Confirme a certificação nas configurações da Play Store.\n2. Atualize os serviços Google por canais oficiais.\n3. Se houver divergência de modelo, consulte o mantenedor da ROM.\n4. Para requisitos de bancos e jogos, consulte o suporte do aplicativo.\nNão instale XMLs de certificação nem bloqueie o bootloader com uma ROM incompatível.",white);
@@ -195,6 +196,91 @@ public class MainActivity extends Activity {
          }
      }
      recordIntegrity(checked,"Confirmar registro manual do teste da Play Store");
+ }
+
+ private static final int PICK_ATTESTATION_XML=410;
+ private static final int MAX_XML_BYTES=256*1024;
+
+ private void pickAttestationXml() {
+     android.content.Intent picker=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+     picker.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+     picker.setType("*/*");
+     try {
+         startActivityForResult(picker,PICK_ATTESTATION_XML);
+     } catch(android.content.ActivityNotFoundException e) {
+         Toast.makeText(this,"Seletor de arquivos indisponível.",Toast.LENGTH_LONG).show();
+     }
+ }
+
+ @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
+     super.onActivityResult(requestCode,resultCode,data);
+     if(requestCode!=PICK_ATTESTATION_XML||resultCode!=RESULT_OK||data==null)return;
+     android.net.Uri uri=data.getData();
+     if(uri==null||!"content".equals(uri.getScheme()))return;
+     new Thread(()->{
+         String summary;
+         try(java.io.InputStream source=getContentResolver().openInputStream(uri)){
+             if(source==null)throw new java.io.IOException();
+             summary=describeAttestationXml(source);
+         } catch(Exception e) {
+             summary="Não foi possível ler um XML válido. O limite é de 256 KB.";
+         }
+         String message=summary;
+         runOnUiThread(()->{
+             if(!isFinishing()&&!isDestroyed()){
+                 new android.app.AlertDialog.Builder(this)
+                         .setTitle("Estrutura do XML")
+                         .setMessage(message)
+                         .setPositiveButton("Fechar",null)
+                         .show();
+             }
+         });
+     }).start();
+ }
+
+ private static String describeAttestationXml(java.io.InputStream source) throws Exception {
+     java.io.InputStream limited=new java.io.FilterInputStream(source){
+         private int remaining=MAX_XML_BYTES;
+         @Override public int read() throws java.io.IOException {
+             int value=in.read();
+             if(value!=-1&&remaining--==0)throw new java.io.IOException();
+             return value;
+         }
+         @Override public int read(byte[] buffer,int offset,int length) throws java.io.IOException {
+             int count=in.read(buffer,offset,Math.min(length,remaining+1));
+             if(count>remaining)throw new java.io.IOException();
+             if(count>0)remaining-=count;
+             return count;
+         }
+     };
+     org.xmlpull.v1.XmlPullParser parser=android.util.Xml.newPullParser();
+     parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_DOCDECL,false);
+     parser.setInput(limited,null);
+     int keyboxes=0,certificates=0;
+     boolean foundRoot=false,attestationRoot=false,privateKey=false;
+     for(int event=parser.nextToken();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=parser.nextToken()){
+         if(event==org.xmlpull.v1.XmlPullParser.DOCDECL||parser.getDepth()>64){
+             throw new java.io.IOException();
+         }
+         if(event!=org.xmlpull.v1.XmlPullParser.START_TAG)continue;
+         String name=parser.getName();
+         if(!foundRoot){
+             foundRoot=true;
+             attestationRoot="AndroidAttestation".equals(name);
+         }
+         switch(name){
+             case "Keybox": keyboxes++; break;
+             case "Certificate": certificates++; break;
+             case "PrivateKey": privateKey=true; break;
+         }
+     }
+     if(!foundRoot)throw new java.io.IOException();
+     if(!attestationRoot)return "XML válido. A raiz esperada para um keybox é AndroidAttestation.";
+     return "Formato: AndroidAttestation"
+             +"\nEntradas Keybox: "+keyboxes
+             +"\nElementos Certificate: "+certificates
+             +"\nElemento PrivateKey: "+(privateKey?"presente":"ausente")
+             +"\n\nContagem de elementos do XML. A certificação Play Protect é consultada na Play Store.";
  }
 
  @Override protected void onNewIntent(android.content.Intent intent){
