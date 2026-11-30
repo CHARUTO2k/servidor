@@ -22,7 +22,12 @@ public class MainActivity extends Activity {
  void openStore(){try{Intent i=getPackageManager().getLaunchIntentForPackage("com.android.vending");if(i!=null){startActivity(i);return;}}catch(Exception ignored){}Toast.makeText(this,"Play Store indisponível",Toast.LENGTH_LONG).show();}
  long memoryMb(){android.app.ActivityManager.MemoryInfo mi=new android.app.ActivityManager.MemoryInfo();((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);return mi.totalMem/1048576L;}
  String integrityReport(){return getPreferences(0).getString("integrity","BASIC: não informado\nDEVICE: não informado\nSTRONG: não informado")+"\n"+getPreferences(0).getString("integrity_date","")+"\nRegistro informado pelo usuário, não autenticado pelo aplicativo. Não garante acesso a bancos ou jogos.";}
- void recordIntegrity(){String[] levels={"BASIC","DEVICE","STRONG"};boolean[] checked={false,false,false};new android.app.AlertDialog.Builder(this).setTitle("Marque os níveis retornados pelo Google").setMultiChoiceItems(levels,checked,(dialog,which,on)->checked[which]=on).setPositiveButton("Registrar teste concluído",(dialog,which)->{StringBuilder s=new StringBuilder();for(int j=0;j<3;j++)s.append(levels[j]).append(checked[j]?": retornado":": não retornado").append("\n");getPreferences(0).edit().putString("integrity",s.toString()).putString("integrity_date",java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())).apply();refresh();}).setNegativeButton("Cancelar / teste indisponível",null).show();}
+ void recordIntegrity(){
+     recordIntegrity(new boolean[3], "Marque os níveis retornados pelo Google");
+ }
+ void recordIntegrity(boolean[] checked, String title){
+     String[] levels={"BASIC","DEVICE","STRONG"};
+     new android.app.AlertDialog.Builder(this).setTitle(title).setMultiChoiceItems(levels,checked,(dialog,which,on)->checked[which]=on).setPositiveButton("Registrar teste concluído",(dialog,which)->{StringBuilder s=new StringBuilder();for(int j=0;j<3;j++)s.append(levels[j]).append(checked[j]?": retornado":": não retornado").append("\n");getPreferences(0).edit().putString("integrity",s.toString()).putString("integrity_date",java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())).apply();refresh();}).setNegativeButton("Cancelar / teste indisponível",null).show();}
  boolean active(String pkg){try{return getPackageManager().getApplicationInfo(pkg,0).enabled;}catch(Exception e){return false;}}
  void saveSnapshot(){String entry=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())+" • "+Build.MODEL+" • Android "+Build.VERSION.RELEASE+"\nCertificação (manual): "+getPreferences(0).getString("cert","Não informado")+"\n"+integrityReport()+"\nPlay Store ativa: "+active("com.android.vending")+"; Serviços Google ativos: "+active("com.google.android.gms")+"\n"+securitySummary()+"\n"+getPreferences(0).getString("attestation","Sem atestação");org.json.JSONArray a;try{a=new org.json.JSONArray(getPreferences(0).getString("history","[]"));}catch(Exception e){a=new org.json.JSONArray();}org.json.JSONArray next=new org.json.JSONArray();next.put(entry);for(int j=0;j<Math.min(19,a.length());j++)next.put(a.optString(j));getPreferences(0).edit().putString("history",next.toString()).apply();refresh();}
  String compareHistory(){try{org.json.JSONArray h=new org.json.JSONArray(getPreferences(0).getString("history","[]"));if(h.length()<2)return "Salve dois diagnósticos para comparar.";String newer=h.getString(0),older=h.getString(1);StringBuilder s=new StringBuilder("Comparação dos dois últimos registros locais. Não é uma nova consulta ao Google.\n");String[] keys={"Certificação (manual):","Play Store ativa:","PKIX local:","Verified Boot declarado:","Patch Android (atestado localmente):","Patch fornecedor (atestado localmente):","Patch boot (atestado localmente):","Lista de revogação:"};for(String key:keys){String before=historyField(older,key),after=historyField(newer,key);s.append("\n").append(key).append(" ").append(before.equals(after)?"Sem alteração registrada: "+after:before+" → "+after).append("\n");}return s.toString();}catch(Exception e){return "Comparação indisponível.";}}
@@ -143,5 +148,34 @@ public class MainActivity extends Activity {
  button("Compartilhar relatório",()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,report.toString());startActivity(Intent.createChooser(i,"Compartilhar diagnóstico"));});
  button("Abrir Play Store",()->openStore());button("Atualizar diagnóstico",()->refresh());button("Copiar relatório",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("Diagnóstico",report.toString()));Toast.makeText(this,"Relatório copiado",Toast.LENGTH_SHORT).show();});
  root.addView(label("Sem root. Rede apenas para atualização voluntária da lista pública. O relatório permanece local até você compartilhar.",13,white));}
- @Override public void onCreate(Bundle state){super.onCreate(state);getWindow().setStatusBarColor(0xff160f29);getWindow().setNavigationBarColor(0xff160f29);scroll=new ScrollView(this);scroll.setBackgroundColor(0xff160f29);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(20),dp(18),dp(20));scroll.addView(root);setContentView(scroll);if(Build.VERSION.SDK_INT>=35){scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});scroll.requestApplyInsets();}refresh();}
+ void handleSharedIntegrity(android.content.Intent intent) {
+     if(intent==null||!android.content.Intent.ACTION_SEND.equals(intent.getAction()))return;
+     CharSequence shared=intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT);
+     if(shared==null||shared.length()>8192){
+         Toast.makeText(this,"Compartilhe o resultado da Play Store como texto.",Toast.LENGTH_LONG).show();
+         return;
+     }
+     java.util.regex.Matcher labels=java.util.regex.Pattern.compile(
+             "(?m)^\\s*Labels:\\s*\\[([^\\]]*)\\]").matcher(shared);
+     if(!labels.find()){
+         Toast.makeText(this,"Nenhuma lista de níveis encontrada no texto compartilhado.",Toast.LENGTH_LONG).show();
+         return;
+     }
+     boolean[] checked=new boolean[3];
+     for(String label:labels.group(1).split(",")){
+         switch(label.trim()){
+             case "MEETS_BASIC_INTEGRITY": checked[0]=true; break;
+             case "MEETS_DEVICE_INTEGRITY": checked[1]=true; break;
+             case "MEETS_STRONG_INTEGRITY": checked[2]=true; break;
+         }
+     }
+     recordIntegrity(checked,"Confirmar registro manual do teste da Play Store");
+ }
+
+ @Override protected void onNewIntent(android.content.Intent intent){
+     super.onNewIntent(intent);
+     handleSharedIntegrity(intent);
+ }
+
+ @Override public void onCreate(Bundle state){super.onCreate(state);getWindow().setStatusBarColor(0xff160f29);getWindow().setNavigationBarColor(0xff160f29);scroll=new ScrollView(this);scroll.setBackgroundColor(0xff160f29);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(20),dp(18),dp(20));scroll.addView(root);setContentView(scroll);if(Build.VERSION.SDK_INT>=35){scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});scroll.requestApplyInsets();}refresh();if(state==null)handleSharedIntegrity(getIntent());}
 }
