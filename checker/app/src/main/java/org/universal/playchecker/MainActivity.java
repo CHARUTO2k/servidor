@@ -28,6 +28,27 @@ public class MainActivity extends Activity {
          Toast.makeText(this,"Nenhum navegador disponível.",Toast.LENGTH_LONG).show();
      }
  }
+ private void showDiagnosticMenu(){
+     String[] actions={
+             "Consultar certificação Play Protect",
+             "Consultar API Play Integrity",
+             "Executar atestação local",
+             "Ler estrutura de XML",
+             "Atualizar lista de revogação"
+     };
+     Runnable[] handlers={
+             this::showCertificationGuide,
+             this::officialRequest,
+             this::attest,
+             this::pickAttestationXml,
+             this::updateStatus
+     };
+     new android.app.AlertDialog.Builder(this)
+             .setTitle("Ferramentas de diagnóstico")
+             .setItems(actions,(dialog,which)->handlers[which].run())
+             .setNegativeButton("Fechar",null)
+             .show();
+ }
  private void showCertificationGuide(){
      new android.app.AlertDialog.Builder(this)
              .setTitle("Consultar certificação Play Protect")
@@ -153,6 +174,7 @@ public class MainActivity extends Activity {
 
  void officialFailure(Exception e){officialBusy=false;officialState="Solicitação falhou: "+e.getClass().getSimpleName()+(e instanceof com.google.android.play.core.integrity.StandardIntegrityException?" (código "+((com.google.android.play.core.integrity.StandardIntegrityException)e).getErrorCode()+")":"")+". Nenhum verdict confirmado.";refresh();}
  void refresh(){root.removeAllViews();report=new StringBuilder();TextView title=label("Universal Play Store Checker",26,white);title.setTypeface(null,Typeface.BOLD);root.addView(title);root.addView(label("VERSÃO 20.1 • PLAY INTEGRITY PRO",13,green));
+ if(tab==0)button("Ferramentas de diagnóstico",()->showDiagnosticMenu());
  if(tab==0)button("Ver atualizações",()->openCheckerUpdates());
  LinearLayout nav=new LinearLayout(this);String[] tabs={"Tudo","Aparelho","Google","Ajuda","Histórico"};for(int j=0;j<tabs.length;j++){final int idx=j;Button n=new Button(this);n.setText(tabs[j]);n.setAllCaps(false);n.setTextSize(11);n.setTextColor(j==tab?0xffe0ccff:white);n.setBackgroundColor(j==tab?0xff59448b:0xff29203e);nav.addView(n,new LinearLayout.LayoutParams(0,dp(48),1));n.setOnClickListener(v->{tab=idx;refresh();scroll.scrollTo(0,0);});}root.addView(nav);
  section=0;
