@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
  LinearLayout root; int tab=0, section=0; ScrollView scroll; StringBuilder report; int green=0xff72e2a5, amber=0xffffcf70, red=0xffff9999, white=0xfff5efff;
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
  TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(4),0,dp(4));return t;}
- void card(String title,String body,int color){LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(16),dp(12),dp(16),dp(12));GradientDrawable bg=new GradientDrawable();bg.setColor(0xff241b38);bg.setStroke(dp(1),0xff493761);bg.setCornerRadius(dp(20));box.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);if(tab==0||tab==section)root.addView(box,lp);TextView h=label(title,18,color);h.setTypeface(null,Typeface.BOLD);box.addView(h);box.addView(label(body,15,white));report.append(title).append("\n").append(body).append("\n\n");}
+ void card(String title,String body,int color){report.append(title).append("\n").append(body).append("\n\n");if(tab!=section)return;LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(16),dp(12),dp(16),dp(12));GradientDrawable bg=new GradientDrawable();bg.setColor(0xff241b38);bg.setStroke(dp(1),0xff493761);bg.setCornerRadius(dp(20));box.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);root.addView(box,lp);TextView h=label(title,18,color);h.setTypeface(null,Typeface.BOLD);box.addView(h);box.addView(label(body,15,white));}
  void button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(white);GradientDrawable bg=new GradientDrawable();bg.setColor(0xff674ba3);bg.setCornerRadius(dp(16));b.setBackground(bg);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(48));bp.bottomMargin=dp(8);b.setLayoutParams(bp);b.setOnClickListener(v->action.run());root.addView(b);}
  void service(String title,String pkg){try{PackageInfo p=getPackageManager().getPackageInfo(pkg,0);boolean enabled=p.applicationInfo!=null&&p.applicationInfo.enabled;card(title,(enabled?"Ativo":"Desativado")+"\nVersão: "+p.versionName,enabled?green:amber);}catch(PackageManager.NameNotFoundException e){card(title,"Não encontrado",red);}catch(Exception e){card(title,"Não foi possível consultar",amber);}}
  private void openCheckerUpdates(){
@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
      }
      return result.append("Confira a certificação Play Protect na Play Store. Bancos e jogos aplicam suas próprias verificações.").toString();
  }
- void dashboard(){if(tab!=0)return;String a=getPreferences(0).getString("attestation",""),k=getPreferences(0).getString("keyprobe","");card("Painel de segurança","Resultados locais • sem pontuação artificial de integridade",white);statusRow("Keystore",probing?"Executando":k.contains("Assinatura local: validada")?"Validado":"Não confirmado",!probing&&k.contains("Assinatura local: validada")?green:amber);statusRow("Cadeia PKIX",attesting?"Executando":a.contains("PKIX local: cadeia validada")?"Validada localmente":a.contains("PKIX local: não validado")?"Não validada":"Pendente",!attesting&&a.contains("PKIX local: cadeia validada")?green:amber);statusRow("Revogação (cópia)",attesting?"Executando":a.contains("Certificados listados:")?"Alerta":a.contains("Nenhum certificado da cadeia consta")?"Sem ocorrência":"Pendente",!attesting&&a.contains("Certificados listados:")?red:amber);statusRow("Verified Boot declarado",attesting?"Executando":a.contains("Verified Boot declarado: Unverified")?"Unverified":a.contains("Verified Boot declarado: Verified")?"Verified":a.contains("Verified Boot declarado: Failed")?"Failed":a.contains("Verified Boot declarado: SelfSigned")?"SelfSigned":"Pendente",amber);statusRow("Play Integrity oficial",officialBusy?"Executando":officialState.startsWith("Resposta do servidor")?"Resposta recebida":"Não confirmado",amber);card("Atualização da lista oficial",updatingStatus?"Baixando lista pública...":getPreferences(0).getString("status_update_result","Atualização opcional via HTTPS. Resultados anteriores mantêm a data da consulta."),white);button("Atualizar lista de revogação",()->updateStatus());button("Executar todos os testes locais",()->{securityProbe();attest();refresh();});}
+ void dashboard(){if(tab!=1)return;String a=getPreferences(0).getString("attestation",""),k=getPreferences(0).getString("keyprobe","");card("Painel de segurança","Resultados locais • sem pontuação artificial de integridade",white);statusRow("Keystore",probing?"Executando":k.contains("Assinatura local: validada")?"Validado":"Não confirmado",!probing&&k.contains("Assinatura local: validada")?green:amber);statusRow("Cadeia PKIX",attesting?"Executando":a.contains("PKIX local: cadeia validada")?"Validada localmente":a.contains("PKIX local: não validado")?"Não validada":"Pendente",!attesting&&a.contains("PKIX local: cadeia validada")?green:amber);statusRow("Revogação (cópia)",attesting?"Executando":a.contains("Certificados listados:")?"Alerta":a.contains("Nenhum certificado da cadeia consta")?"Sem ocorrência":"Pendente",!attesting&&a.contains("Certificados listados:")?red:amber);statusRow("Verified Boot declarado",attesting?"Executando":a.contains("Verified Boot declarado: Unverified")?"Unverified":a.contains("Verified Boot declarado: Verified")?"Verified":a.contains("Verified Boot declarado: Failed")?"Failed":a.contains("Verified Boot declarado: SelfSigned")?"SelfSigned":"Pendente",amber);statusRow("Play Integrity oficial",officialBusy?"Executando":officialState.startsWith("Resposta do servidor")?"Resposta recebida":"Não confirmado",amber);card("Atualização da lista oficial",updatingStatus?"Baixando lista pública...":getPreferences(0).getString("status_update_result","Atualização opcional via HTTPS. Resultados anteriores mantêm a data da consulta."),white);button("Atualizar lista de revogação",()->updateStatus());button("Executar todos os testes locais",()->{securityProbe();attest();refresh();});}
  boolean officialBusy=false;
  private static final String DEFAULT_CLOUD_PROJECT_NUMBER = "557751074784";
  String officialState="Não consultado. Requer projeto Google Cloud com API habilitada e servidor de validação.";
@@ -257,22 +257,22 @@ public class MainActivity extends Activity {
 
  void officialFailure(Exception e){officialBusy=false;officialState="Solicitação falhou: "+e.getClass().getSimpleName()+(e instanceof com.google.android.play.core.integrity.StandardIntegrityException?" (código "+((com.google.android.play.core.integrity.StandardIntegrityException)e).getErrorCode()+")":"")+". Nenhum verdict confirmado.";refresh();}
  void refresh(){root.removeAllViews();report=new StringBuilder();TextView title=label("Universal Play Store Checker",26,white);title.setTypeface(null,Typeface.BOLD);root.addView(title);root.addView(label("VERSÃO 20.1 • PLAY INTEGRITY PRO",13,green));
- if(tab==0)button("Ferramentas de diagnóstico",()->showDiagnosticMenu());
- if(tab==0)button("Ver atualizações",()->openCheckerUpdates());
- LinearLayout nav=new LinearLayout(this);String[] tabs={"Tudo","Aparelho","Google","Ajuda","Histórico"};for(int j=0;j<tabs.length;j++){final int idx=j;Button n=new Button(this);n.setText(tabs[j]);n.setAllCaps(false);n.setTextSize(11);n.setTextColor(j==tab?0xffe0ccff:white);n.setBackgroundColor(j==tab?0xff59448b:0xff29203e);nav.addView(n,new LinearLayout.LayoutParams(0,dp(48),1));n.setOnClickListener(v->{tab=idx;refresh();scroll.scrollTo(0,0);});}root.addView(nav);
+ LinearLayout nav=new LinearLayout(this);String[] tabs={"Início","Aparelho","Google","ROM","Histórico"};for(int j=0;j<tabs.length;j++){final int idx=j;Button n=new Button(this);n.setText(tabs[j]);n.setAllCaps(false);n.setTextSize(11);n.setTextColor(j==tab?0xffe0ccff:white);n.setBackgroundColor(j==tab?0xff59448b:0xff29203e);nav.addView(n,new LinearLayout.LayoutParams(0,dp(48),1));n.setOnClickListener(v->{tab=idx;refresh();scroll.scrollTo(0,0);});}root.addView(nav);
  section=0;
- dashboard();
  card("Resumo do diagnóstico","Play Store ativa: "+(active("com.android.vending")?"Sim":"Não")+"\nServiços Google ativos: "+(active("com.google.android.gms")?"Sim":"Não")+"\nCertificação (manual): "+getPreferences(0).getString("cert","Não informado")+"\nIntegridade: "+(getPreferences(0).contains("integrity")?"Registro manual disponível":"Sem registro"),white);
- card("Central de testes locais",securitySummary(),white);
- if(tab==0)button("Executar diagnóstico de segurança",()->{securityProbe();attest();refresh();});
+ if(tab==0){
+     button("Ferramentas de diagnóstico",()->showDiagnosticMenu());
+     button("Ver atualizações",()->openCheckerUpdates());
+ }
  section=1;
+ dashboard();
  card("Identificação do aparelho","Modelo: "+Build.MODEL+"\nFabricante: "+Build.MANUFACTURER+"\nCodinome: "+Build.DEVICE+"\nProduto: "+Build.PRODUCT+"\nAndroid: "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\nBuild: "+Build.DISPLAY+"\nPatch de segurança: "+Build.VERSION.SECURITY_PATCH,white);
  card("Informações do sistema","Tipo de build: "+Build.TYPE+"\nTags: "+Build.TAGS+"\nEsses dados são declarados pelo Android e podem ser modificados. Root e bootloader: não verificados.",white);
  card("Recursos de segurança","Bloqueio de tela configurado: "+(((android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE)).isDeviceSecure()?"Sim":"Não")+"\nDepuração USB (configuração declarada): "+(android.provider.Settings.Global.getInt(getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1?"Ativada":"Desativada ou indisponível")+"\nRoot e bootloader: estado não confirmado. Estes sinais não substituem atestação.",white);
  card("Teste criptográfico Android Keystore",getPreferences(0).getString("keyprobe","Ainda não executado.")+"\nTeste local de geração, assinatura e verificação de chave temporária. Não comprova certificação, Verified Boot ou Play Integrity.",white);
- if(tab==0||tab==1)button("Testar segurança criptográfica",()->securityProbe());
+ if(tab==1)button("Testar segurança criptográfica",()->securityProbe());
  card("Android Key Attestation",getPreferences(0).getString("attestation","Ainda não executado.")+"\n"+getPreferences(0).getString("attestation_date","")+"\nEvidência local, sem validação de confiança externa. Não equivale ao Play Integrity.",amber);
- if(tab==0||tab==1)button("Executar atestação de chave",()->attest());
+ if(tab==1)button("Executar atestação de chave",()->attest());
  card("Comparação de patches de segurança",patchComparison(),amber);
  card("Arquitetura e compatibilidade","ABIs declaradas: "+android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS)+"\nRAM total acessível ao sistema: "+memoryMb()+" MB\nSuporte a aplicativos depende também dos requisitos de cada desenvolvedor.",white);
  android.os.StatFs fs=new android.os.StatFs(getFilesDir().getAbsolutePath());
@@ -282,30 +282,32 @@ public class MainActivity extends Activity {
  section=2;
  service("Google Play Store","com.android.vending");service("Google Play Services","com.google.android.gms");
  card("Certificação Play Protect","Consulte o status do aparelho na Play Store.",amber);
- if(tab==0||tab==2)button("Consultar certificação na Play Store",()->showCertificationGuide());
+ if(tab==2)button("Consultar certificação na Play Store",()->showCertificationGuide());
  String saved=getPreferences(0).getString("cert","Não informado");String date=getPreferences(0).getString("cert_date","");
  card("Registro manual da certificação",saved+"\n"+date+"\nInformado pelo usuário; não é uma consulta ao Google.",amber);
- if(tab==0||tab==2)button("Registrar resultado da Play Store",()->{String[] options={"Certificado","Não certificado","Não informado"};new android.app.AlertDialog.Builder(this).setTitle("Resultado exibido na Play Store").setItems(options,(dialog,which)->{getPreferences(0).edit().putString("cert",options[which]).putString("cert_date",java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())).apply();refresh();}).show();});
+ if(tab==2)button("Registrar resultado da Play Store",()->{String[] options={"Certificado","Não certificado","Não informado"};new android.app.AlertDialog.Builder(this).setTitle("Resultado exibido na Play Store").setItems(options,(dialog,which)->{getPreferences(0).edit().putString("cert",options[which]).putString("cert_date",java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())).apply();refresh();}).show();});
  card("API oficial Play Integrity",officialState,amber);
- if(tab==0||tab==2)button("Solicitar token oficial",()->officialRequest());
+ if(tab==2)button("Solicitar token oficial",()->officialRequest());
  card("Teste oficial do Google","A Play Store oferece um teste de integridade nas opções de desenvolvedor. Nosso aplicativo orienta a consulta; não intercepta nem autentica os resultados.",white);
- if(tab==0||tab==2)button("Executar teste oficial • instruções",()->new android.app.AlertDialog.Builder(this).setTitle("Teste de integridade na Play Store").setMessage("1. Abra a Play Store e toque no perfil.\n2. Configurações > Sobre. Toque sete vezes na versão da Play Store.\n3. Configurações > Geral > Opções do desenvolvedor.\n4. Em Play Integrity, toque em Verificar integridade.\n5. Volte aqui e registre o resultado observado.").setPositiveButton("Abrir Play Store",(a,b2)->openStore()).setNegativeButton("Voltar",null).show());
+ if(tab==2)button("Executar teste oficial • instruções",()->new android.app.AlertDialog.Builder(this).setTitle("Teste de integridade na Play Store").setMessage("1. Abra a Play Store e toque no perfil.\n2. Configurações > Sobre. Toque sete vezes na versão da Play Store.\n3. Configurações > Geral > Opções do desenvolvedor.\n4. Em Play Integrity, toque em Verificar integridade.\n5. Volte aqui e registre o resultado observado.").setPositiveButton("Abrir Play Store",(a,b2)->openStore()).setNegativeButton("Voltar",null).show());
  
  card("Níveis de integridade • registro manual",integrityReport(),amber);
- if(tab==0||tab==2){button("Registrar BASIC / DEVICE / STRONG",()->recordIntegrity());button("Limpar registro de integridade",()->{getPreferences(0).edit().remove("integrity").remove("integrity_date").apply();refresh();});}
+ if(tab==2){button("Registrar BASIC / DEVICE / STRONG",()->recordIntegrity());button("Limpar registro de integridade",()->{getPreferences(0).edit().remove("integrity").remove("integrity_date").apply();refresh();});}
  section=3;
  card("Diagnóstico da ROM instalada",romAdvice(),amber);
- if(tab==0||tab==2)button("Ler estrutura de XML",()->pickAttestationXml());
+ if(tab==3)button("Ler estrutura de XML",()->pickAttestationXml());
  card("Recomendações personalizadas",advice(),white);
  card("Central de compatibilidade • jogos e bancos",compatibilityReport(),white);
  card("Central de soluções","1. Confirme a certificação nas configurações da Play Store.\n2. Atualize os serviços Google por canais oficiais.\n3. Se houver divergência de modelo, consulte o mantenedor da ROM.\n4. Para requisitos de bancos e jogos, consulte o suporte do aplicativo.\nNão instale XMLs de certificação nem bloqueie o bootloader com uma ROM incompatível.",white);
  section=4;
  card("Comparação dos diagnósticos",compareHistory(),white);
  card("Histórico local",history(),white);
- if(tab==0||tab==4){button("Salvar diagnóstico no histórico",()->saveSnapshot());button("Apagar histórico",()->new android.app.AlertDialog.Builder(this).setMessage("Apagar todos os registros locais?").setPositiveButton("Apagar",(d2,w)->{getPreferences(0).edit().remove("history").apply();refresh();}).setNegativeButton("Cancelar",null).show());}
+ if(tab==4){button("Salvar diagnóstico no histórico",()->saveSnapshot());button("Apagar histórico",()->new android.app.AlertDialog.Builder(this).setMessage("Apagar todos os registros locais?").setPositiveButton("Apagar",(d2,w)->{getPreferences(0).edit().remove("history").apply();refresh();}).setNegativeButton("Cancelar",null).show());}
+ if(tab==4){
  button("Compartilhar relatório",()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,report.toString());startActivity(Intent.createChooser(i,"Compartilhar diagnóstico"));});
- button("Abrir Play Store",()->openStore());button("Atualizar diagnóstico",()->refresh());button("Copiar relatório",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("Diagnóstico",report.toString()));Toast.makeText(this,"Relatório copiado",Toast.LENGTH_SHORT).show();});
- root.addView(label("Sem root. Rede apenas para atualização voluntária da lista pública. O relatório permanece local até você compartilhar.",13,white));}
+ button("Copiar relatório",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("Diagnóstico",report.toString()));Toast.makeText(this,"Relatório copiado",Toast.LENGTH_SHORT).show();});
+ }
+ }
  void handleSharedIntegrity(android.content.Intent intent) {
      if(intent==null||!android.content.Intent.ACTION_SEND.equals(intent.getAction()))return;
      CharSequence shared=intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT);
