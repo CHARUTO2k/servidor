@@ -19,6 +19,15 @@ public class MainActivity extends Activity {
  void card(String title,String body,int color){LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(16),dp(12),dp(16),dp(12));GradientDrawable bg=new GradientDrawable();bg.setColor(0xff241b38);bg.setStroke(dp(1),0xff493761);bg.setCornerRadius(dp(20));box.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);if(tab==0||tab==section)root.addView(box,lp);TextView h=label(title,18,color);h.setTypeface(null,Typeface.BOLD);box.addView(h);box.addView(label(body,15,white));report.append(title).append("\n").append(body).append("\n\n");}
  void button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(white);GradientDrawable bg=new GradientDrawable();bg.setColor(0xff674ba3);bg.setCornerRadius(dp(16));b.setBackground(bg);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(48));bp.bottomMargin=dp(8);b.setLayoutParams(bp);b.setOnClickListener(v->action.run());root.addView(b);}
  void service(String title,String pkg){try{PackageInfo p=getPackageManager().getPackageInfo(pkg,0);boolean enabled=p.applicationInfo!=null&&p.applicationInfo.enabled;card(title,(enabled?"Ativo":"Desativado")+"\nVersão: "+p.versionName,enabled?green:amber);}catch(PackageManager.NameNotFoundException e){card(title,"Não encontrado",red);}catch(Exception e){card(title,"Não foi possível consultar",amber);}}
+ private void openCheckerUpdates(){
+     android.net.Uri page=android.net.Uri.parse(
+             "https://github.com/CHARUTO2k/servidor/actions/workflows/checker-apk.yml");
+     try {
+         startActivity(new Intent(Intent.ACTION_VIEW,page));
+     } catch(android.content.ActivityNotFoundException e) {
+         Toast.makeText(this,"Nenhum navegador disponível.",Toast.LENGTH_LONG).show();
+     }
+ }
  void openStore(){try{Intent i=getPackageManager().getLaunchIntentForPackage("com.android.vending");if(i!=null){startActivity(i);return;}}catch(Exception ignored){}Toast.makeText(this,"Play Store indisponível",Toast.LENGTH_LONG).show();}
  long memoryMb(){android.app.ActivityManager.MemoryInfo mi=new android.app.ActivityManager.MemoryInfo();((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);return mi.totalMem/1048576L;}
  String integrityReport(){return getPreferences(0).getString("integrity","BASIC: não informado\nDEVICE: não informado\nSTRONG: não informado")+"\n"+getPreferences(0).getString("integrity_date","")+"\nRegistro informado pelo usuário, não autenticado pelo aplicativo. Não garante acesso a bancos ou jogos.";}
@@ -128,6 +137,7 @@ public class MainActivity extends Activity {
 
  void officialFailure(Exception e){officialBusy=false;officialState="Solicitação falhou: "+e.getClass().getSimpleName()+(e instanceof com.google.android.play.core.integrity.StandardIntegrityException?" (código "+((com.google.android.play.core.integrity.StandardIntegrityException)e).getErrorCode()+")":"")+". Nenhum verdict confirmado.";refresh();}
  void refresh(){root.removeAllViews();report=new StringBuilder();TextView title=label("Universal Play Store Checker",26,white);title.setTypeface(null,Typeface.BOLD);root.addView(title);root.addView(label("VERSÃO 20.1 • PLAY INTEGRITY PRO",13,green));
+ if(tab==0)button("Ver atualizações",()->openCheckerUpdates());
  LinearLayout nav=new LinearLayout(this);String[] tabs={"Tudo","Aparelho","Google","Ajuda","Histórico"};for(int j=0;j<tabs.length;j++){final int idx=j;Button n=new Button(this);n.setText(tabs[j]);n.setAllCaps(false);n.setTextSize(11);n.setTextColor(j==tab?0xffe0ccff:white);n.setBackgroundColor(j==tab?0xff59448b:0xff29203e);nav.addView(n,new LinearLayout.LayoutParams(0,dp(48),1));n.setOnClickListener(v->{tab=idx;refresh();scroll.scrollTo(0,0);});}root.addView(nav);
  section=0;
  dashboard();
