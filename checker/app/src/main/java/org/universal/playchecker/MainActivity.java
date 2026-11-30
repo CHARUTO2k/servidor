@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
      if(advancedDiagnosisRunning)return;
      new android.app.AlertDialog.Builder(this)
              .setTitle("Diagnóstico avançado com root")
-             .setMessage("O gerenciador de root pode pedir autorização. O teste apenas consulta o estado do SELinux e duas proteções de leitura do kernel.")
+             .setMessage("O gerenciador de root pode pedir autorização. O teste consulta o estado do SELinux, duas proteções do kernel e as permissões da pasta /data/adb.")
              .setPositiveButton("Solicitar acesso",(dialog,which)->runAdvancedDiagnosis())
              .setNegativeButton("Continuar no modo básico",null)
              .show();
@@ -64,7 +64,10 @@ public class MainActivity extends Activity {
                  +"printf 'CHECKER_ROOT\\n'; "
                  +"printf 'SELinux=%s\\n' \"$(getenforce 2>/dev/null)\"; "
                  +"printf 'Log do kernel=%s\\n' \"$(cat /proc/sys/kernel/dmesg_restrict 2>/dev/null)\"; "
-                 +"printf 'Endereços do kernel=%s\\n' \"$(cat /proc/sys/kernel/kptr_restrict 2>/dev/null)\"";
+                 +"printf 'Endereços do kernel=%s\\n' \"$(cat /proc/sys/kernel/kptr_restrict 2>/dev/null)\"; "
+                 +"if [ -d /data/adb ]; then "
+                 +"printf 'Pasta /data/adb=%s\\n' \"$(stat -c %a /data/adb 2>/dev/null || printf indisponivel)\"; "
+                 +"else printf 'Pasta /data/adb=ausente ou inacessivel\\n'; fi";
          process=new ProcessBuilder("su","-c",command).redirectErrorStream(true).start();
          long deadline=android.os.SystemClock.elapsedRealtime()+30000;
          while(true){
@@ -86,7 +89,8 @@ public class MainActivity extends Activity {
          StringBuilder result=new StringBuilder("Acesso root confirmado.");
          for(String line:raw.split("\n")){
              if(line.matches("SELinux=(Enforcing|Permissive|Disabled)")
-                     ||line.matches("(Log do kernel|Endereços do kernel)=[012]")){
+                     ||line.matches("(Log do kernel|Endereços do kernel)=[012]")
+                     ||line.matches("Pasta /data/adb=([0-7]{3,4}|indisponivel|ausente ou inacessivel)")){
                  result.append("\n").append(line.replace("=",": "));
              }
          }
