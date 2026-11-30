@@ -28,20 +28,95 @@ public class MainActivity extends Activity {
          Toast.makeText(this,"Nenhum navegador disponível.",Toast.LENGTH_LONG).show();
      }
  }
+ private boolean advancedDiagnosisRunning;
+
+ private void offerAdvancedDiagnosis(){
+     if(advancedDiagnosisRunning)return;
+     new android.app.AlertDialog.Builder(this)
+             .setTitle("Diagnóstico avançado com root")
+             .setMessage("O gerenciador de root pode pedir autorização. O teste apenas consulta o estado do SELinux e duas proteções de leitura do kernel.")
+             .setPositiveButton("Solicitar acesso",(dialog,which)->runAdvancedDiagnosis())
+             .setNegativeButton("Continuar no modo básico",null)
+             .show();
+ }
+
+ private void runAdvancedDiagnosis(){
+     if(advancedDiagnosisRunning)return;
+     advancedDiagnosisRunning=true;
+     new Thread(()->{
+         String result=readAdvancedDiagnosis();
+         runOnUiThread(()->{
+             advancedDiagnosisRunning=false;
+             if(isFinishing()||isDestroyed())return;
+             new android.app.AlertDialog.Builder(this)
+                     .setTitle("Diagnóstico avançado")
+                     .setMessage(result)
+                     .setPositiveButton("Fechar",null)
+                     .show();
+         });
+     }).start();
+ }
+
+ private static String readAdvancedDiagnosis(){
+     Process process=null;
+     try {
+         String command="[ \"$(id -u)\" = 0 ] || exit 1; "
+                 +"printf 'CHECKER_ROOT\\n'; "
+                 +"printf 'SELinux=%s\\n' \"$(getenforce 2>/dev/null)\"; "
+                 +"printf 'Log do kernel=%s\\n' \"$(cat /proc/sys/kernel/dmesg_restrict 2>/dev/null)\"; "
+                 +"printf 'Endereços do kernel=%s\\n' \"$(cat /proc/sys/kernel/kptr_restrict 2>/dev/null)\"";
+         process=new ProcessBuilder("su","-c",command).redirectErrorStream(true).start();
+         long deadline=android.os.SystemClock.elapsedRealtime()+30000;
+         while(true){
+             try {
+                 if(process.exitValue()!=0)return "Acesso root indisponível ou negado. O modo básico segue disponível.";
+                 break;
+             } catch(IllegalThreadStateException running) {
+                 if(android.os.SystemClock.elapsedRealtime()>=deadline){
+                     return "Tempo de autorização esgotado. O modo básico segue disponível.";
+                 }
+                 Thread.sleep(100);
+             }
+         }
+         byte[] buffer=new byte[2048];
+         java.io.InputStream output=process.getInputStream();
+         int count=output.read(buffer);
+         String raw=count<0?"":new String(buffer,0,count,java.nio.charset.StandardCharsets.UTF_8);
+         if(!raw.contains("CHECKER_ROOT\n"))return "Acesso root não confirmado. O modo básico segue disponível.";
+         StringBuilder result=new StringBuilder("Acesso root confirmado.");
+         for(String line:raw.split("\n")){
+             if(line.matches("SELinux=(Enforcing|Permissive|Disabled)")
+                     ||line.matches("(Log do kernel|Endereços do kernel)=[012]")){
+                 result.append("\n").append(line.replace("=",": "));
+             }
+         }
+         return result.toString();
+     } catch(InterruptedException e) {
+         Thread.currentThread().interrupt();
+         return "Diagnóstico interrompido.";
+     } catch(java.io.IOException|SecurityException e) {
+         return "Acesso root indisponível neste ambiente. O modo básico segue disponível.";
+     } finally {
+         if(process!=null)process.destroy();
+     }
+ }
+
  private void showDiagnosticMenu(){
      String[] actions={
              "Consultar certificação Play Protect",
              "Consultar API Play Integrity",
              "Executar atestação local",
              "Ler estrutura de XML",
-             "Atualizar lista de revogação"
+             "Atualizar lista de revogação",
+             "Diagnóstico avançado com root"
      };
      Runnable[] handlers={
              this::showCertificationGuide,
              this::officialRequest,
              this::attest,
              this::pickAttestationXml,
-             this::updateStatus
+             this::updateStatus,
+             this::offerAdvancedDiagnosis
      };
      new android.app.AlertDialog.Builder(this)
              .setTitle("Ferramentas de diagnóstico")
