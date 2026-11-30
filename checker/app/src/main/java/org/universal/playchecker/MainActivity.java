@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
  private static String readAdvancedDiagnosis(){
      Process process=null;
      try {
-         String command="[ \"$(id -u)\" = 0 ] || exit 1; "
+         String command="[ \"$(id -u)\" = 0 ] || exit 42; "
                  +"printf 'CHECKER_ROOT\\n'; "
                  +"printf 'SELinux=%s\\n' \"$(getenforce 2>/dev/null)\"; "
                  +"printf 'Log do kernel=%s\\n' \"$(cat /proc/sys/kernel/dmesg_restrict 2>/dev/null)\"; "
@@ -72,7 +72,10 @@ public class MainActivity extends Activity {
          long deadline=android.os.SystemClock.elapsedRealtime()+30000;
          while(true){
              try {
-                 if(process.exitValue()!=0)return "Acesso root indisponível ou negado. O modo básico segue disponível.";
+                 int status=process.exitValue();
+                 if(status==42)return "O comando su abriu, mas o perfil não forneceu UID 0.";
+                 if(status!=0)return "O comando su encerrou com código "+status
+                         +". Confira a autorização do Checker no gerenciador de root.";
                  break;
              } catch(IllegalThreadStateException running) {
                  if(android.os.SystemClock.elapsedRealtime()>=deadline){
@@ -85,9 +88,9 @@ public class MainActivity extends Activity {
          java.io.InputStream output=process.getInputStream();
          int count=output.read(buffer);
          String raw=count<0?"":new String(buffer,0,count,java.nio.charset.StandardCharsets.UTF_8);
-         if(!raw.contains("CHECKER_ROOT\n"))return "Acesso root não confirmado. O modo básico segue disponível.";
+         if(!java.util.Arrays.asList(raw.split("\\r?\\n")).contains("CHECKER_ROOT"))return "Acesso root não confirmado. O modo básico segue disponível.";
          StringBuilder result=new StringBuilder("Acesso root confirmado.");
-         for(String line:raw.split("\n")){
+         for(String line:raw.split("\\r?\\n")){
              if(line.matches("SELinux=(Enforcing|Permissive|Disabled)")
                      ||line.matches("(Log do kernel|Endereços do kernel)=[012]")
                      ||line.matches("Pasta /data/adb=([0-7]{3,4}|indisponivel|ausente ou inacessivel)")){
@@ -99,7 +102,8 @@ public class MainActivity extends Activity {
          Thread.currentThread().interrupt();
          return "Diagnóstico interrompido.";
      } catch(java.io.IOException|SecurityException e) {
-         return "Acesso root indisponível neste ambiente. O modo básico segue disponível.";
+         return process==null?"O Checker não conseguiu iniciar o comando su neste ambiente."
+                 :"O comando su iniciou, mas a leitura do resultado falhou.";
      } finally {
          if(process!=null)process.destroy();
      }
