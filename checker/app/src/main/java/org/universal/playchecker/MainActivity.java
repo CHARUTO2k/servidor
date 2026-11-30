@@ -28,6 +28,22 @@ public class MainActivity extends Activity {
          Toast.makeText(this,"Nenhum navegador disponível.",Toast.LENGTH_LONG).show();
      }
  }
+ private void showCertificationGuide(){
+     new android.app.AlertDialog.Builder(this)
+             .setTitle("Consultar certificação Play Protect")
+             .setMessage("Na Play Store, toque na foto do perfil e abra Configurações > Sobre > Certificação do Play Protect.\n\nConfira a mensagem exibida e registre o resultado ao voltar ao Checker.")
+             .setPositiveButton("Abrir Play Store",(dialog,which)->openStore())
+             .setNeutralButton("Ajuda do Google",(dialog,which)->{
+                 try {
+                     startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(
+                             "https://support.google.com/android/answer/7165974?hl=pt-BR")));
+                 } catch(android.content.ActivityNotFoundException e) {
+                     Toast.makeText(this,"Nenhum navegador disponível.",Toast.LENGTH_LONG).show();
+                 }
+             })
+             .setNegativeButton("Voltar",null)
+             .show();
+ }
  void openStore(){try{Intent i=getPackageManager().getLaunchIntentForPackage("com.android.vending");if(i!=null){startActivity(i);return;}}catch(Exception ignored){}Toast.makeText(this,"Play Store indisponível",Toast.LENGTH_LONG).show();}
  long memoryMb(){android.app.ActivityManager.MemoryInfo mi=new android.app.ActivityManager.MemoryInfo();((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);return mi.totalMem/1048576L;}
  String integrityReport(){return getPreferences(0).getString("integrity","BASIC: não informado\nDEVICE: não informado\nSTRONG: não informado")+"\n"+getPreferences(0).getString("integrity_date","")+"\nRegistro informado pelo usuário, não autenticado pelo aplicativo. Não garante acesso a bancos ou jogos.";}
@@ -160,7 +176,8 @@ public class MainActivity extends Activity {
  card("Compilação do Android","Identificação declarada: "+Build.DISPLAY+"\nFingerprint declarado: "+Build.FINGERPRINT,white);
  section=2;
  service("Google Play Store","com.android.vending");service("Google Play Services","com.google.android.gms");
- card("Certificação Play Protect","Não verificada automaticamente. Abra a Play Store > Perfil > Configurações > Sobre > Certificação do Play Protect.",amber);
+ card("Certificação Play Protect","Consulte o status do aparelho na Play Store.",amber);
+ if(tab==0||tab==2)button("Consultar certificação na Play Store",()->showCertificationGuide());
  String saved=getPreferences(0).getString("cert","Não informado");String date=getPreferences(0).getString("cert_date","");
  card("Registro manual da certificação",saved+"\n"+date+"\nInformado pelo usuário; não é uma consulta ao Google.",amber);
  if(tab==0||tab==2)button("Registrar resultado da Play Store",()->{String[] options={"Certificado","Não certificado","Não informado"};new android.app.AlertDialog.Builder(this).setTitle("Resultado exibido na Play Store").setItems(options,(dialog,which)->{getPreferences(0).edit().putString("cert",options[which]).putString("cert_date",java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())).apply();refresh();}).show();});
